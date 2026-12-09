@@ -1058,30 +1058,41 @@ function downloadFile(blob, filename) {
 
 
 
-// Gera o PDF usando jsPDF e AutoTable
+// Extrai o número da NFS-e a partir da chave de acesso nacional (50 dígitos: posições 24 a 36)
+function extrairNumeroNota(chaveOuNome) {
+    if (!chaveOuNome) return "-";
+    const digitos = String(chaveOuNome).replace(/\D/g, '');
+    if (digitos.length === 50) {
+        return digitos.slice(23, 36).replace(/^0+/, '') || "0";
+    }
+    return "-";
+}
+
+// Gera o PDF usando jsPDF e AutoTable (formato Paisagem / Landscape)
 async function gerarRelatorioPDF(filesData) {
     const { jsPDF } = window.jspdf;
-    const doc = new jsPDF();
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const marginX = 12;
 
-    doc.setFontSize(18);
-    doc.text("Relatório de Notas Baixadas", 14, 22);
+    doc.setFontSize(16);
+    doc.text("Relatório de Notas Baixadas", marginX, 18);
 
     // Filtra apenas os XMLs para o relatório (evita duplicar linhas com PDF)
     const notasParaRelatorio = filesData.filter(f => !f.name.toLowerCase().endsWith('.pdf'));
 
-    doc.setFontSize(11);
-    doc.text(`Data de Geração: ${new Date().toLocaleDateString()}`, 14, 30);
-    doc.text(`Total de Notas: ${notasParaRelatorio.length}`, 14, 36);
+    doc.setFontSize(10);
+    doc.text(`Data de Geração: ${new Date().toLocaleDateString('pt-BR')}   |   Total de Notas: ${notasParaRelatorio.length}`, marginX, 25);
 
-    // Data para a tabela - Adicionando Colunas STATUS e COMPETÊNCIA
-    const headers = [["Status", "Emissão", "Competência", "Tomador / Info", "Valor", "Arquivo"]];
+    // Colunas da tabela em paisagem (largura útil: 297 - 24 = 273 mm)
+    const headers = [["Nº Nota", "Status", "Emissão", "Competência", "Tomador / Prestador", "Valor", "Arquivo"]];
     const data = notasParaRelatorio.map(f => {
-        // f.info agora esperamos que seja [data, tomador, valorFormatado, competencia]
+        const numeroNota = extrairNumeroNota(f.name);
+        // f.info: [data, tomador/prestador, valorFormatado, competencia]
         if (Array.isArray(f.info) && f.info.length >= 3) {
             const comp = f.info[3] || "-";
-            return [f.status, f.info[0], comp, f.info[1], f.info[2], f.name];
+            return [numeroNota, f.status, f.info[0], comp, f.info[1], f.info[2], f.name];
         }
-        return [f.status, "-", "-", "-", "-", f.name];
+        return [numeroNota, f.status, "-", "-", "-", "-", f.name];
     });
 
     // Calcula total geral e por status
@@ -1097,37 +1108,52 @@ async function gerarRelatorioPDF(filesData) {
     });
 
     doc.autoTable({
-        startY: 44,
+        startY: 31,
+        margin: { left: marginX, right: marginX },
         head: headers,
         body: data,
         theme: 'grid',
-        styles: { fontSize: 8 },
-        columnStyles: {
-            0: { cellWidth: 20 }, // Status
-            1: { cellWidth: 22 }, // Emissão
-            2: { cellWidth: 22 }, // Competência
-            4: { cellWidth: 25, halign: 'right' } // Valor
+        styles: {
+            fontSize: 8,
+            cellPadding: 2.5,
+            valign: 'middle',
+            overflow: 'linebreak'
         },
-        headStyles: { fillColor: [40, 167, 69] }
+        columnStyles: {
+            0: { cellWidth: 20, halign: 'center' }, // Nº Nota
+            1: { cellWidth: 24, halign: 'center' }, // Status
+            2: { cellWidth: 27, halign: 'center' }, // Emissão
+            3: { cellWidth: 22, halign: 'center' }, // Competência
+            4: { cellWidth: 72 },                   // Tomador / Prestador
+            5: { cellWidth: 26, halign: 'right' },  // Valor
+            6: { cellWidth: 82, fontSize: 7 }       // Arquivo (cabe inteiro em 1 linha)
+        },
+        headStyles: {
+            fillColor: [40, 167, 69],
+            textColor: 255,
+            fontStyle: 'bold'
+        }
     });
 
     // --- AREA DE TOTAIS ---
-    let finalY = doc.lastAutoTable.finalY || 50;
+    let finalY = doc.lastAutoTable.finalY || 45;
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const alturaResumo = 22 + Object.keys(totaisPorStatus).length * 6;
 
-    // Verifica se precisa de nova página para os totais
-    if (finalY > 250) {
+    // Verifica dinamicamente se precisa de nova página para os totais (A4 paisagem = 210mm)
+    if (finalY + alturaResumo > pageHeight - 12) {
         doc.addPage();
-        finalY = 20;
+        finalY = 18;
     } else {
         finalY += 10;
     }
 
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.text("Resumo por Situação:", 14, finalY);
+    doc.text("Resumo por Situação:", marginX, finalY);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(11);
+    doc.setFontSize(10.5);
 
     let yOffset = finalY + 7;
 
@@ -1135,15 +1161,15 @@ async function gerarRelatorioPDF(filesData) {
     Object.keys(totaisPorStatus).forEach(status => {
         const totalStatus = totaisPorStatus[status];
         const texto = `${status}: R$ ${totalStatus.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
-        doc.text(texto, 14, yOffset);
+        doc.text(texto, marginX, yOffset);
         yOffset += 6;
     });
 
     // Total Geral com destaque
     yOffset += 4;
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.text(`Valor Total Geral: R$ ${valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, 14, yOffset);
+    doc.setFontSize(12.5);
+    doc.text(`Valor Total Geral: R$ ${valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginX, yOffset);
 
     return doc.output('blob');
 }
