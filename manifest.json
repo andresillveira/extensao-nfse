@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Baixador de NFS-e em Lote",
+  "version": "4.4",
+  "description": "Adiciona botão para baixar XMLs e PDFs da lista de notas visíveis em lote.",
+  "permissions": [
+    "downloads",
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.nfse.gov.br/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.nfse.gov.br/EmissorNacional/*"
+      ],
+      "js": [
+        "jspdf.min.js",
+        "jspdf.plugin.autotable.min.js",
+        "content.js"
+      ],
+      "css": [
+        "style.css"
+      ]
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

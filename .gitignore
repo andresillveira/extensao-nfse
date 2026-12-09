@@ -1,0 +1,18 @@
+# Arquivos de sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Pacotes e chaves de extensão
+*.zip
+*.crx
+*.pem
+
+# Logs
+*.log

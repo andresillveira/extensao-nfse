@@ -1,0 +1,371 @@
+/* Estilo do botão injetado */
+.btn-baixar-lote {
+    background-color: #28a745; /* Verde similar ao Excel/Download */
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    margin-left: 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+}
+
+.btn-baixar-lote:hover {
+    background-color: #218838;
+}
+
+.btn-baixar-lote:disabled {
+    background-color: #ccc;
+    cursor: not-allowed;
+}
+
+/* Spinner de carregamento simples */
+.loader-spinner {
+    border: 3px solid #f3f3f3;
+    border-top: 3px solid #fff;
+    border-radius: 50%;
+    width: 14px;
+    height: 14px;
+    animation: spin 1s linear infinite;
+    margin-right: 8px;
+    display: none;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* --- MODAL DA VERSÃO 2.0 --- */
+.nfe-modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 10000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(2px);
+}
+
+.nfe-modal-content {
+    background-color: #fff;
+    padding: 25px;
+    border-radius: 8px;
+    width: 350px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.nfe-modal-header {
+    margin-bottom: 20px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 10px;
+}
+
+.nfe-modal-header h3 {
+    margin: 0;
+    color: #333;
+    font-size: 18px;
+}
+
+.nfe-modal-body {
+    margin-bottom: 20px;
+}
+
+.nfe-option-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.nfe-checkbox-label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: 14px;
+    color: #555;
+    user-select: none;
+}
+
+.nfe-checkbox-label input[type="checkbox"] {
+    margin-right: 10px;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: #28a745;
+}
+
+.nfe-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.btn-nfe-cancel {
+    padding: 8px 16px;
+    background-color: #f8f9fa;
+    border: 1px solid #ddd;
+    color: #333;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.btn-nfe-start {
+    padding: 8px 16px;
+    background-color: #28a745;
+    border: none;
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+    box-shadow: 0 2px 4px rgba(40, 167, 69, 0.3);
+}
+
+.btn-nfe-start:hover {
+    background-color: #218838;
+}
+
+.btn-nfe-cancel:hover {
+    background-color: #e2e6ea;
+}
+
+/* --- ESTILOS DO MODAL DE CONTROLE DE CAPTCHA --- */
+.captcha-modal-overlay {
+    position: fixed;
+    bottom: 25px;
+    right: 25px;
+    z-index: 20000;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    pointer-events: none; /* Permite cliques passarem por trás do overlay */
+}
+
+.captcha-modal-content {
+    background-color: #fff;
+    border-radius: 12px;
+    width: 380px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+    overflow: hidden;
+    pointer-events: auto; /* Permite interação normal com o card */
+    border: 1px solid #ddd;
+    animation: slideUp 0.3s ease-out;
+}
+
+
+@keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.captcha-modal-header {
+    background-color: #fd7e14;
+    color: #fff;
+    padding: 15px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.captcha-modal-header h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: bold;
+    color: white;
+}
+
+.captcha-modal-body {
+    padding: 20px;
+    color: #333;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.captcha-info-box {
+    background-color: #f7f9fa;
+    border-left: 4px solid #fd7e14;
+    padding: 12px;
+    margin: 15px 0;
+    border-radius: 0 6px 6px 0;
+}
+
+.captcha-info-box p {
+    margin: 4px 0;
+}
+
+.captcha-info-title {
+    font-weight: bold;
+    color: #555;
+}
+
+.captcha-option-switch {
+    margin: 15px 0 5px 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: #fff3cd;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid #ffeeba;
+    color: #856404;
+}
+
+.captcha-option-switch input {
+    margin-top: 3px;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+.captcha-modal-footer {
+    padding: 15px 20px;
+    background-color: #f8f9fa;
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-top: 1px solid #eee;
+}
+
+.btn-captcha-primary {
+    background-color: #007bff;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.btn-captcha-primary:hover {
+    background-color: #0069d9;
+}
+
+.btn-captcha-success {
+    background-color: #28a745;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.btn-captcha-success:hover {
+    background-color: #218838;
+}
+
+.btn-captcha-secondary {
+    background-color: #6c757d;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.btn-captcha-secondary:hover {
+    background-color: #5a6268;
+}
+
+.btn-captcha-danger {
+    background-color: #dc3545;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.btn-captcha-danger:hover {
+    background-color: #c82333;
+}
+
+/* --- AUTO-AVANÇO: COUNTDOWN & PROGRESS BAR --- */
+.captcha-auto-advance-bar {
+    width: 100%;
+    height: 4px;
+    background-color: #e9ecef;
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 10px;
+}
+
+.captcha-auto-advance-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #28a745, #20c997);
+    border-radius: 2px;
+    transition: width linear;
+    width: 100%;
+}
+
+.captcha-countdown-text {
+    text-align: center;
+    color: #28a745;
+    font-weight: bold;
+    font-size: 13px;
+    margin-top: 8px;
+    animation: pulseText 1s ease-in-out infinite;
+}
+
+@keyframes pulseText {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+/* Estado de sucesso do widget quando download é detectado */
+.captcha-modal-header.captcha-success-state {
+    background-color: #28a745 !important;
+    transition: background-color 0.4s ease;
+}
+
+.captcha-download-started {
+    background-color: #d4edda;
+    border-left: 4px solid #28a745;
+    padding: 10px 12px;
+    margin: 10px 0;
+    border-radius: 0 6px 6px 0;
+    font-size: 13px;
+    color: #155724;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.captcha-download-started .download-check-icon {
+    width: 20px;
+    height: 20px;
+    fill: #28a745;
+    flex-shrink: 0;
+}
+
+.btn-captcha-cancel-countdown {
+    background-color: transparent;
+    color: #6c757d;
+    border: 1px solid #6c757d;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+.btn-captcha-cancel-countdown:hover {
+    background-color: #6c757d;
+    color: #fff;
+}
