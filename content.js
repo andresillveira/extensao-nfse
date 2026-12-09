@@ -1091,15 +1091,67 @@ function extrairNumeroNota(chaveOuNome) {
     return "-";
 }
 
-// Obtém o período filtrado (URL ?datainicio=&datafim= ou inputs do modal de filtros)
-function obterPeriodoConsulta() {
+// Obtém as datas do filtro de consulta (URL ?datainicio=&datafim= ou inputs do modal de filtros)
+function obterDatasFiltroConsulta() {
     const params = new URLSearchParams(window.location.search);
     const dataInicio = (params.get('datainicio') || document.getElementById('datainicio')?.value || '').trim();
     const dataFim = (params.get('datafim') || document.getElementById('datafim')?.value || '').trim();
+    return { dataInicio, dataFim };
+}
+
+// Obtém o período filtrado formatado para exibição no cabeçalho do relatório
+function obterPeriodoConsulta() {
+    const { dataInicio, dataFim } = obterDatasFiltroConsulta();
     if (dataInicio && dataFim) return `${dataInicio} a ${dataFim}`;
     if (dataInicio) return `A partir de ${dataInicio}`;
     if (dataFim) return `Até ${dataFim}`;
     return "";
+}
+
+// Extrai MM/AAAA de datas nos formatos "DD/MM/AA", "DD/MM/AA HH:mm", "DD/MM/AAAA", "DD/MM/AAAA HH:mm:ss" ou "MM/AAAA"
+function extrairMesAno(texto) {
+    if (!texto) return null;
+    const str = String(texto).trim();
+    const matchDataCompleta = str.match(/(\d{2})\/(\d{2})\/(\d{2,4})/);
+    if (matchDataCompleta) {
+        const mes = matchDataCompleta[2];
+        const ano = matchDataCompleta[3].length === 2 ? `20${matchDataCompleta[3]}` : matchDataCompleta[3];
+        return `${mes}/${ano}`;
+    }
+    const matchMesAno = str.match(/\b(\d{2})\/(\d{4})\b/);
+    if (matchMesAno) {
+        return `${matchMesAno[1]}/${matchMesAno[2]}`;
+    }
+    return null;
+}
+
+// Converte "MM/AAAA" para número sequencial (ano * 12 + mes) para comparação de intervalos
+function mesAnoParaIndice(mesAno) {
+    if (!mesAno) return null;
+    const [mes, ano] = mesAno.split('/').map(Number);
+    if (!mes || !ano) return null;
+    return ano * 12 + mes;
+}
+
+// Verifica se a competência difere do mês/ano da emissão OU está fora do período filtrado
+function possuiCompetenciaDiferente(dataEmissao, competencia, intervaloFiltro = null) {
+    const mesAnoComp = extrairMesAno(competencia);
+    if (!mesAnoComp) return false;
+
+    const mesAnoEmissao = extrairMesAno(dataEmissao);
+    if (mesAnoEmissao && mesAnoEmissao !== mesAnoComp) {
+        return true;
+    }
+
+    if (intervaloFiltro) {
+        const compIdx = mesAnoParaIndice(mesAnoComp);
+        if (compIdx !== null) {
+            if (intervaloFiltro.inicio !== null && compIdx < intervaloFiltro.inicio) return true;
+            if (intervaloFiltro.fim !== null && compIdx > intervaloFiltro.fim) return true;
+        }
+    }
+
+    return false;
 }
 
 // Gera o PDF usando jsPDF e AutoTable (formato Paisagem / Landscape)
@@ -1114,7 +1166,13 @@ async function gerarRelatorioPDF(filesData) {
     // Filtra apenas os XMLs para o relatório (evita duplicar linhas com PDF)
     const notasParaRelatorio = filesData.filter(f => !f.name.toLowerCase().endsWith('.pdf'));
 
+    const { dataInicio, dataFim } = obterDatasFiltroConsulta();
     const periodo = obterPeriodoConsulta();
+    const intervaloFiltro = (dataInicio || dataFim) ? {
+        inicio: mesAnoParaIndice(extrairMesAno(dataInicio)),
+        fim: mesAnoParaIndice(extrairMesAno(dataFim))
+    } : null;
+
     const partesSubtitulo = [
         `Data de Geração: ${new Date().toLocaleDateString('pt-BR')}`,
         periodo ? `Período: ${periodo}` : null,
@@ -1126,11 +1184,16 @@ async function gerarRelatorioPDF(filesData) {
 
     // Colunas da tabela em paisagem (largura útil: 297 - 24 = 273 mm)
     const headers = [["Nº Nota", "Status", "Emissão", "Comp.", "Tomador / Prestador", "Valor", "Arquivo"]];
+    let qtdCompetenciaDiferente = 0;
+
     const data = notasParaRelatorio.map(f => {
         const numeroNota = extrairNumeroNota(f.name);
         // f.info: [data, tomador/prestador, valorFormatado, competencia]
         if (Array.isArray(f.info) && f.info.length >= 3) {
-            const comp = f.info[3] || "-";
+            const compRaw = f.info[3] || "-";
+            const compDiferente = possuiCompetenciaDiferente(f.info[0], compRaw, intervaloFiltro);
+            if (compDiferente) qtdCompetenciaDiferente++;
+            const comp = compDiferente ? `${compRaw} *` : compRaw;
             return [numeroNota, f.status, f.info[0], comp, f.info[1], f.info[2], f.name];
         }
         return [numeroNota, f.status, "-", "-", "-", "-", f.name];
@@ -1172,8 +1235,8 @@ async function gerarRelatorioPDF(filesData) {
             0: { cellWidth: 20, halign: 'center' }, // Nº Nota
             1: { cellWidth: 24, halign: 'center' }, // Status
             2: { cellWidth: 27, halign: 'center' }, // Emissão
-            3: { cellWidth: 22, halign: 'center' }, // Competência
-            4: { cellWidth: 72 },                   // Tomador / Prestador
+            3: { cellWidth: 25, halign: 'center' }, // Competência
+            4: { cellWidth: 69 },                   // Tomador / Prestador
             5: { cellWidth: 26, halign: 'right' },  // Valor
             6: { cellWidth: 82, fontSize: 7 }       // Arquivo (cabe inteiro em 1 linha)
         },
@@ -1188,13 +1251,23 @@ async function gerarRelatorioPDF(filesData) {
                 hookData.cell.styles.textColor = coresPorStatus[status] || [0, 0, 0];
                 hookData.cell.styles.fontStyle = 'bold';
             }
+            if (hookData.section === 'body' && hookData.column.index === 3) {
+                const valorComp = hookData.cell.raw;
+                if (typeof valorComp === 'string' && valorComp.endsWith('*')) {
+                    hookData.cell.styles.textColor = [180, 83, 9];
+                    hookData.cell.styles.fillColor = [254, 243, 199];
+                    hookData.cell.styles.fontStyle = 'bold';
+                }
+            }
         }
     });
 
     // --- AREA DE TOTAIS ---
     let finalY = doc.lastAutoTable.finalY || 45;
     const pageHeight = doc.internal.pageSize.getHeight();
-    const alturaResumo = 22 + Object.keys(totaisPorStatus).length * 6;
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const alturaObservacao = qtdCompetenciaDiferente > 0 ? 18 : 0;
+    const alturaResumo = 22 + Object.keys(totaisPorStatus).length * 6 + alturaObservacao;
 
     // Verifica dinamicamente se precisa de nova página para os totais (A4 paisagem = 210mm)
     if (finalY + alturaResumo > pageHeight - 16) {
@@ -1231,9 +1304,34 @@ async function gerarRelatorioPDF(filesData) {
     doc.setFontSize(12.5);
     doc.text(`Valor Total Geral: R$ ${valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginX, yOffset);
 
+    // Observação sobre notas com competência diferente da data de emissão
+    if (qtdCompetenciaDiferente > 0) {
+        yOffset += 8;
+        const larguraCaixa = pageWidth - marginX * 2;
+        const textoObs = qtdCompetenciaDiferente === 1
+            ? "(*) Atenção: Foi identificada 1 nota com competência diferente do período/mês de emissão (destacada com * na coluna Comp.). Atente-se a esta nota ao realizar a apuração fiscal do período."
+            : `(*) Atenção: Foram identificadas ${qtdCompetenciaDiferente} notas com competência diferente do período/mês de emissão (destacadas com * na coluna Comp.). Atente-se a estas notas ao realizar a apuração fiscal do período.`;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        const linhasObs = doc.splitTextToSize(textoObs, larguraCaixa - 8);
+        const alturaCaixa = linhasObs.length * 4.5 + 5;
+
+        if (yOffset + alturaCaixa > pageHeight - 12) {
+            doc.addPage();
+            yOffset = 18;
+        }
+
+        doc.setFillColor(254, 243, 199);
+        doc.setDrawColor(217, 119, 6);
+        doc.roundedRect(marginX, yOffset, larguraCaixa, alturaCaixa, 1.5, 1.5, 'FD');
+
+        doc.setTextColor(146, 64, 14);
+        doc.text(linhasObs, marginX + 4, yOffset + 5.5);
+    }
+
     // --- RODAPÉ COM NUMERAÇÃO DE PÁGINAS ---
     const totalPages = doc.internal.getNumberOfPages();
-    const pageWidth = doc.internal.pageSize.getWidth();
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(120, 120, 120);
