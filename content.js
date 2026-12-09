@@ -751,34 +751,57 @@ async function processarDownloads(isAuto = false) {
 
             // --- EXTRAÇÃO VIA DATA ATTRIBUTES (Compatível com Emitidas e Recebidas) ---
             let valorRaw = row.dataset.valor;
-            let situacaoRaw = row.dataset.situacao || "";
 
             // --- Lógica para Notas Recebidas (onde data attributes podem não existir) ---
             if (!valorRaw) {
                 const elValor = row.querySelector('.td-valor');
                 if (elValor) valorRaw = elValor.textContent.trim();
             }
-            if (!situacaoRaw) {
-                // Tenta pegar do tooltip da imagem ou pelo nome do ícone como fallback
-                const elSituacaoImg = row.querySelector('.td-situacao img');
-                if (elSituacaoImg) {
-                    situacaoRaw = elSituacaoImg.getAttribute('data-original-title')
-                        || elSituacaoImg.getAttribute('title')
-                        || elSituacaoImg.getAttribute('src')
-                        || "";
-                    situacaoRaw = situacaoRaw.toUpperCase(); // Padroniza para caixa alta para facilitar comparação
-                }
-            }
+            const normalizarTexto = (txt) => (txt || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toUpperCase();
+
+            const situacaoDataNorm = normalizarTexto(row.dataset.situacao);
+            const elSituacaoImg = row.querySelector('.td-situacao img');
+            const situacaoTooltipNorm = normalizarTexto(
+                elSituacaoImg?.getAttribute('data-original-title') || elSituacaoImg?.getAttribute('title')
+            );
+            const situacaoSrcNorm = normalizarTexto(elSituacaoImg?.getAttribute('src'));
 
             // Garante um valor padrão se ainda falhar
             if (!valorRaw) valorRaw = "0,00";
             const valorNumerico = parseFloat(valorRaw.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
 
-            // Determina a pasta baseada no código da situação
+            // Classificação unificada para Notas Emitidas e Recebidas:
+            // 1) Substituidas (inativa): substituída por outra NFS-e (ex: P105_NFSE_SUBSTITUIDA / "NFS-e substituída por outra NFS-e")
+            // 2) Canceladas (inativa): cancelada (ex: tb-cancelada.svg / "NFS-e cancelada")
+            // 3) Substitutas (ativa): emitida em substituição à outra NFS-e (ex: tb-subs.svg / "NFS-e emitida em substituição...")
+            // 4) Confirmadas (ativa): emitida/gerada normalmente
             let situacao = "Outros";
-            if (situacaoRaw.includes("CONFIRMADA") || situacaoRaw.includes("GERADA")) situacao = "Confirmadas";
-            else if (situacaoRaw.includes("CANCELADA")) situacao = "Canceladas";
-            else if (situacaoRaw.includes("SUBSTITUIDA")) situacao = "Substituidas";
+            if (situacaoDataNorm.includes("SUBSTITUIDA") || situacaoTooltipNorm.includes("SUBSTITUIDA")) {
+                situacao = "Substituidas";
+            } else if (
+                situacaoDataNorm.includes("CANCELAD") ||
+                situacaoTooltipNorm.includes("CANCELAD") ||
+                situacaoSrcNorm.includes("TB-CANCELADA")
+            ) {
+                situacao = "Canceladas";
+            } else if (
+                situacaoTooltipNorm.includes("EM SUBSTITUICAO") ||
+                situacaoSrcNorm.includes("TB-SUBS")
+            ) {
+                situacao = "Substitutas";
+            } else if (
+                situacaoDataNorm.includes("CONFIRMADA") ||
+                situacaoDataNorm.includes("GERADA") ||
+                situacaoTooltipNorm.includes("CONFIRMADA") ||
+                situacaoTooltipNorm.includes("GERADA") ||
+                situacaoTooltipNorm.includes("EMITIDA") ||
+                situacaoSrcNorm.includes("TB-GERADA")
+            ) {
+                situacao = "Confirmadas";
+            }
 
             // Dados para o PDF
             const dataEmissao = (row.querySelector('.td-data') || row.querySelector('.td-datahora'))?.textContent.trim() || "";
@@ -1068,6 +1091,17 @@ function extrairNumeroNota(chaveOuNome) {
     return "-";
 }
 
+// Obtém o período filtrado (URL ?datainicio=&datafim= ou inputs do modal de filtros)
+function obterPeriodoConsulta() {
+    const params = new URLSearchParams(window.location.search);
+    const dataInicio = (params.get('datainicio') || document.getElementById('datainicio')?.value || '').trim();
+    const dataFim = (params.get('datafim') || document.getElementById('datafim')?.value || '').trim();
+    if (dataInicio && dataFim) return `${dataInicio} a ${dataFim}`;
+    if (dataInicio) return `A partir de ${dataInicio}`;
+    if (dataFim) return `Até ${dataFim}`;
+    return "";
+}
+
 // Gera o PDF usando jsPDF e AutoTable (formato Paisagem / Landscape)
 async function gerarRelatorioPDF(filesData) {
     const { jsPDF } = window.jspdf;
@@ -1080,11 +1114,18 @@ async function gerarRelatorioPDF(filesData) {
     // Filtra apenas os XMLs para o relatório (evita duplicar linhas com PDF)
     const notasParaRelatorio = filesData.filter(f => !f.name.toLowerCase().endsWith('.pdf'));
 
+    const periodo = obterPeriodoConsulta();
+    const partesSubtitulo = [
+        `Data de Geração: ${new Date().toLocaleDateString('pt-BR')}`,
+        periodo ? `Período: ${periodo}` : null,
+        `Total de Notas: ${notasParaRelatorio.length}`
+    ].filter(Boolean);
+
     doc.setFontSize(10);
-    doc.text(`Data de Geração: ${new Date().toLocaleDateString('pt-BR')}   |   Total de Notas: ${notasParaRelatorio.length}`, marginX, 25);
+    doc.text(partesSubtitulo.join('   |   '), marginX, 25);
 
     // Colunas da tabela em paisagem (largura útil: 297 - 24 = 273 mm)
-    const headers = [["Nº Nota", "Status", "Emissão", "Competência", "Tomador / Prestador", "Valor", "Arquivo"]];
+    const headers = [["Nº Nota", "Status", "Emissão", "Comp.", "Tomador / Prestador", "Valor", "Arquivo"]];
     const data = notasParaRelatorio.map(f => {
         const numeroNota = extrairNumeroNota(f.name);
         // f.info: [data, tomador/prestador, valorFormatado, competencia]
@@ -1107,9 +1148,17 @@ async function gerarRelatorioPDF(filesData) {
         }
     });
 
+    const coresPorStatus = {
+        Confirmadas: [21, 128, 61],   // Verde (ativa normal)
+        Substitutas: [29, 78, 216],   // Azul (ativa emitida em substituição)
+        Canceladas: [220, 38, 38],    // Vermelho (inativa cancelada)
+        Substituidas: [126, 34, 206], // Roxo (inativa substituída por outra)
+        Outros: [0, 0, 0]             // Preto
+    };
+
     doc.autoTable({
         startY: 31,
-        margin: { left: marginX, right: marginX },
+        margin: { left: marginX, right: marginX, bottom: 14 },
         head: headers,
         body: data,
         theme: 'grid',
@@ -1132,6 +1181,13 @@ async function gerarRelatorioPDF(filesData) {
             fillColor: [40, 167, 69],
             textColor: 255,
             fontStyle: 'bold'
+        },
+        didParseCell: function (hookData) {
+            if (hookData.section === 'body' && hookData.column.index === 1) {
+                const status = hookData.cell.raw;
+                hookData.cell.styles.textColor = coresPorStatus[status] || [0, 0, 0];
+                hookData.cell.styles.fontStyle = 'bold';
+            }
         }
     });
 
@@ -1141,35 +1197,51 @@ async function gerarRelatorioPDF(filesData) {
     const alturaResumo = 22 + Object.keys(totaisPorStatus).length * 6;
 
     // Verifica dinamicamente se precisa de nova página para os totais (A4 paisagem = 210mm)
-    if (finalY + alturaResumo > pageHeight - 12) {
+    if (finalY + alturaResumo > pageHeight - 16) {
         doc.addPage();
         finalY = 18;
     } else {
         finalY += 10;
     }
 
+    doc.setTextColor(0, 0, 0);
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.text("Resumo por Situação:", marginX, finalY);
 
-    doc.setFont("helvetica", "normal");
+    doc.setFont("helvetica", "bold");
     doc.setFontSize(10.5);
 
     let yOffset = finalY + 7;
 
-    // Itera pelos status para imprimir os sub-totais
+    // Itera pelos status para imprimir os sub-totais com a mesma cor da coluna Status
     Object.keys(totaisPorStatus).forEach(status => {
         const totalStatus = totaisPorStatus[status];
+        const cor = coresPorStatus[status] || [0, 0, 0];
+        doc.setTextColor(...cor);
         const texto = `${status}: R$ ${totalStatus.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
         doc.text(texto, marginX, yOffset);
         yOffset += 6;
     });
 
     // Total Geral com destaque
+    doc.setTextColor(0, 0, 0);
     yOffset += 4;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12.5);
     doc.text(`Valor Total Geral: R$ ${valorTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, marginX, yOffset);
+
+    // --- RODAPÉ COM NUMERAÇÃO DE PÁGINAS ---
+    const totalPages = doc.internal.getNumberOfPages();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(120, 120, 120);
+
+    for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.text(`Página ${i} de ${totalPages}`, pageWidth - marginX, pageHeight - 6, { align: 'right' });
+    }
 
     return doc.output('blob');
 }
